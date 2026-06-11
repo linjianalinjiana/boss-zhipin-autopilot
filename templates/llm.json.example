@@ -1,0 +1,9 @@
+[
+  {
+    "providerCompleteApiUrl": "https://openrouter.ai/api/v1",
+    "providerApiSecret": "在这里填你的 API key（sk-or-v1-...）",
+    "model": "anthropic/claude-sonnet-4.6",
+    "enabled": true,
+    "serveWeight": 100
+  }
+]

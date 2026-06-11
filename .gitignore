@@ -1,0 +1,11 @@
+# 隐私：真实简历、求职现状、登录态、密钥 —— 绝不提交
+resume.md
+applicant-status.txt
+llm.json
+cookies.json
+*-report.json
+.DS_Store
+
+# 不要把 geekgeekrun 整个仓库塞进来（它自己 clone）
+geekgeekrun/
+node_modules/
