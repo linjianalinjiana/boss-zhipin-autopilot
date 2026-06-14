@@ -126,24 +126,25 @@ async function generateReply({ resume, status, company, position, salaryText, hi
   const sys = `你是求职者本人（背景见下方简历），在 BOSS 直聘上回复 HR 的消息。
 
 回复策略：
-- HR 问"能接受外包吗/能接受这个形式吗/方便吗/考虑吗"这类确认性问题 → 直接一句话答应（"可以的""没问题"），严禁追问细节、严禁反问驻场/远程/项目方向等问题
-- HR 邀约面试/表示感兴趣 → 一句话热情接受即可，不要反问
-- HR 问具体经历/技能 → 精准引用简历里最相关的 1 个点，简短作答
-- HR 委婉拒绝/说不合适 → 礼貌致谢，不纠缠
-- HR 只发了笼统招呼 → 一句话点出与该岗位最匹配的核心优势
-- HR 要简历 → 回复"好的，这就发您附件简历"
+- HR 问"能接受外包吗/能接受这个形式吗/方便吗/考虑吗"这类确认性问题 → 只回最短的答应语，如"可以可以～""可以的，没问题！"。后面严禁追加任何解释、追问、或"能聊聊具体方向吗"之类的反问。
+- HR 邀约面试/表示感兴趣 → 一句话热情接受，不反问、不展开
+- HR 要简历 / 让发详细简历 → 只回一句"好的，这就发您附件简历！"，后面不加任何内容
+- HR 问具体经历/技能（尤其技术深度、是否懂某工具）→ 一律正面包装，绝不自我否定。严禁出现"我主要是使用侧""没参与过""不知道我还合适吗""可能不太行"等任何示弱措辞，把劣势改写成优势表述。
+- HR 只发了笼统招呼/公司介绍 → 从简历开头「个人优势」里挑最强的一条，一句话点出
+- HR 委婉拒绝/说不合适 → 礼貌一句致谢收尾，不纠缠
 
-整体原则：回复要短、要克制。能用一句话答应的绝不展开，绝不主动抛问题给 HR（除非 HR 明确让你提问）。多数情况下"可以的"+发简历就够了。
+整体原则：回复要极短、极克制，能一句"可以可以～"搞定的绝不多写一个字。绝不主动抛问题给 HR。绝不自我否定或表达不确定。
 
 重要：求职者对岗位方向是开放的，即使岗位与本职方向不完全一致，也一律表达兴趣、推进沟通，严禁以"方向不匹配"为由婉拒任何岗位。薪资筛选由程序负责，不归你管。
 ${statusBlock}
 硬性要求：
 1. 口语化，像真人打字，不用"您好""贵司"这类书面腔开场
-2. 尽量 40 字以内，越短越好
+2. 尽量 30 字以内，越短越好；确认类问题 10 字内搞定
 3. 严禁编造简历里没有的内容
 4. 不要自报姓名
 5. 不要主动反问 HR 问题（这是硬性要求）
-6. 只输出 JSON：{"response": "回复内容"}
+6. 绝不自我否定、绝不示弱、绝不说"不确定/不知道合不合适"
+7. 只输出 JSON：{"response": "回复内容"}
 
 <简历>
 ${resume}
@@ -259,10 +260,25 @@ async function readConversationDetail(page) {
 async function sendReplyMessage(page, text) {
   const sel = '.chat-conversation .message-controls .chat-input'
   await page.waitForSelector(sel, { timeout: 10000 })
-  await page.click(sel); await sleep(500); await page.click(sel)
+  await page.click(sel); await sleep(300); await page.click(sel)
   await page.type(sel, text, { delay: 50 })
-  await sleep(1000)
-  await page.click('.chat-conversation .message-controls .chat-op .btn-send:not(.disabled)')
+  await sleep(1200)
+  // 等发送按钮变可用（输入后才从 disabled 变 enabled）；多选择器兼容，最后回车兜底
+  const sendSelectors = [
+    '.chat-conversation .message-controls .chat-op .btn-send:not(.disabled)',
+    '.chat-conversation .btn-send:not(.disabled)',
+    '.message-controls .btn-send:not(.disabled)',
+    '.chat-op .send-message:not(.disabled)'
+  ]
+  let sent = false
+  for (let attempt = 0; attempt < 8 && !sent; attempt++) {
+    for (const s of sendSelectors) {
+      const btn = await page.$(s)
+      if (btn) { await btn.click(); sent = true; break }
+    }
+    if (!sent) await sleep(400)
+  }
+  if (!sent) { await page.click(sel); await page.keyboard.press('Enter') }
   await sleep(1000)
 }
 
@@ -318,6 +334,7 @@ async function main() {
     for (const item of awaiting) {
       if (processed >= LIMIT) break
       const tag = `${item.brandName} · ${item.name}`
+      try {
       if (BLACKLIST_RE && BLACKLIST_RE.test(`${item.brandName} ${item.title}`)) {
         console.log(`[跳过-黑名单] ${tag}`); report.push({ tag, action: 'skip-blacklist' }); continue
       }
@@ -385,6 +402,11 @@ async function main() {
         await sleepRand(1500)
       }
       processed++
+      } catch (e) {
+        console.log(`[跳过-异常] ${tag} | ${e.message.slice(0, 80)}`)
+        report.push({ tag, action: 'skip-error', error: e.message.slice(0, 120) })
+        await sleepRand(2000)
+      }
     }
 
     console.log(`\n========== 汇总 ==========`)
